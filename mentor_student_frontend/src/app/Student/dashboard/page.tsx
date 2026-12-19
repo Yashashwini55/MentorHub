@@ -19,9 +19,11 @@ interface Mentor {
 }
 
 interface Student {
+  id?: number;
   name?: string;
   email?: string;
   role?: string;
+  profileImage?: string;
 }
 
 export default function StudentDashboard() {
@@ -51,7 +53,26 @@ export default function StudentDashboard() {
           return;
         }
 
-        setStudent(user);
+        // Load latest user profile
+        try {
+          const profileResponse = await authFetch("/api/auth/me");
+
+          if (profileResponse.ok) {
+            const latestUser = await profileResponse.json();
+
+            const updatedStudent = {
+              ...user,
+              ...latestUser,
+            };
+
+            setStudent(updatedStudent);
+            localStorage.setItem("user", JSON.stringify(updatedStudent));
+          } else {
+            setStudent(user);
+          }
+        } catch {
+          setStudent(user);
+        }
 
         const response = await authFetch("/api/mentor/all");
 
@@ -196,16 +217,18 @@ export default function StudentDashboard() {
             alignItems: "center",
             gap: "15px",
             marginBottom: "25px",
+            flexWrap: "wrap",
           }}
         >
           <div>
             <h1 style={{ margin: 0 }}>Student Dashboard</h1>
+
             <p style={{ color: "#64748b", marginBottom: 0 }}>
               Welcome! Find mentors and improve your skills.
             </p>
           </div>
 
-          {/* TOP RIGHT PROFILE */}
+          {/* PROFILE DROPDOWN */}
           <div style={{ position: "relative" }}>
             <button
               onClick={() => setProfileOpen(!profileOpen)}
@@ -220,26 +243,43 @@ export default function StudentDashboard() {
                 cursor: "pointer",
               }}
             >
-              <div
-                style={{
-                  width: "38px",
-                  height: "38px",
-                  borderRadius: "50%",
-                  background: "#dbeafe",
-                  color: "#1d4ed8",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: "bold",
-                  fontSize: "18px",
-                }}
-              >
-                {(student?.name || "S").charAt(0).toUpperCase()}
-              </div>
+              {/* STUDENT AVATAR */}
+              {student?.profileImage ? (
+                <img
+                  src={student.profileImage}
+                  alt="Student Profile"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                  }}
+                />
+              ) : (
+                <div
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "50%",
+                    background: "#dbeafe",
+                    color: "#1d4ed8",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: "22px",
+                  }}
+                >
+                  👩‍🎓
+                </div>
+              )}
 
               <span style={{ fontWeight: 600 }}>
                 {student?.name || "Student"}
               </span>
+
               <span>⌄</span>
             </button>
 
@@ -248,8 +288,8 @@ export default function StudentDashboard() {
                 style={{
                   position: "absolute",
                   right: 0,
-                  top: "55px",
-                  width: "200px",
+                  top: "60px",
+                  width: "220px",
                   background: "white",
                   borderRadius: "10px",
                   boxShadow: "0 4px 15px rgba(0,0,0,0.12)",
@@ -332,6 +372,7 @@ export default function StudentDashboard() {
           <h2>Available Mentors</h2>
 
           {loading && <p>Loading mentors...</p>}
+
           {error && <p style={{ color: "red" }}>{error}</p>}
 
           {!loading && !error && mentors.length === 0 && (
@@ -349,23 +390,42 @@ export default function StudentDashboard() {
             >
               {mentors.map((mentor) => (
                 <div key={mentor.id} style={styles.card}>
-                  <div
-                    style={{
-                      width: "65px",
-                      height: "65px",
-                      borderRadius: "50%",
-                      background: "#dbeafe",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "28px",
-                      marginBottom: "15px",
-                    }}
-                  >
-                    👨‍🏫
-                  </div>
+                  {/* MENTOR AVATAR */}
+                  {mentor.profileImage ? (
+                    <img
+                      src={mentor.profileImage}
+                      alt={mentor.name}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                      style={{
+                        width: "70px",
+                        height: "70px",
+                        borderRadius: "50%",
+                        objectFit: "cover",
+                        marginBottom: "15px",
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: "70px",
+                        height: "70px",
+                        borderRadius: "50%",
+                        background: "#dbeafe",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: "32px",
+                        marginBottom: "15px",
+                      }}
+                    >
+                      👨‍🏫
+                    </div>
+                  )}
 
                   <h3>{mentor.name}</h3>
+
                   <p style={{ color: "#64748b" }}>{mentor.email}</p>
 
                   <p>
@@ -400,7 +460,12 @@ export default function StudentDashboard() {
                   </button>
 
                   {!mentor.userId && (
-                    <p style={{ color: "#dc2626", fontSize: "12px" }}>
+                    <p
+                      style={{
+                        color: "#dc2626",
+                        fontSize: "12px",
+                      }}
+                    >
                       Mentor User ID is missing from the API.
                     </p>
                   )}

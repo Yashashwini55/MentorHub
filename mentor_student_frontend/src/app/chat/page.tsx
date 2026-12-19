@@ -736,6 +736,13 @@ function ChatPageContent() {
           currentUserId={currentUserId}
           receiverId={receiverId}
           mode={callMode}
+          currentUserName={
+            currentUser.name ||
+            (isStudent ? session.studentName : session.mentorName)
+          }
+          currentUserRole={isStudent ? "STUDENT" : "MENTOR"}
+          receiverName={isStudent ? session.mentorName : session.studentName}
+          receiverRole={isStudent ? "MENTOR" : "STUDENT"}
           onEndCall={handleEndCall}
         />
       )}

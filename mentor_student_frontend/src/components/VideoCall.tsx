@@ -1,4 +1,5 @@
 "use client";
+
 import { API_URL } from "@/lib/api";
 import {
   useCallback,
@@ -15,6 +16,10 @@ interface VideoCallProps {
   currentUserId: number;
   receiverId: number;
   mode: "audio" | "video";
+  currentUserName: string;
+  currentUserRole: "STUDENT" | "MENTOR";
+  receiverName: string;
+  receiverRole: "STUDENT" | "MENTOR";
   onEndCall: () => void;
 }
 
@@ -34,59 +39,58 @@ export default function VideoCall({
   currentUserId,
   receiverId,
   mode,
+  currentUserName,
+  currentUserRole,
+  receiverName,
+  receiverRole,
   onEndCall,
 }: VideoCallProps) {
-  // Video elements
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
 
-  // WebRTC and STOMP references
   const stompRef = useRef<Client | null>(null);
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
 
-  // Connection state references
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const remoteDescriptionSetRef = useRef(false);
   const offerStartedRef = useRef(false);
   const mutedRef = useRef(false);
   const endedRef = useRef(false);
 
-  // Speaking detection references
   const animationFrameRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+
   const localSpeakingRef = useRef(false);
   const remoteSpeakingRef = useRef(false);
 
   const onEndCallRef = useRef(onEndCall);
 
-  // Floating window references
   const floatingRef = useRef<HTMLElement>(null);
   const draggingRef = useRef(false);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
 
-  const [position, setPosition] = useState({
-    x: 24,
-    y: 90,
-  });
+  const [position, setPosition] = useState({ x: 24, y: 90 });
 
-  // UI states
   const [connecting, setConnecting] = useState(true);
   const [callStatus, setCallStatus] = useState("Connecting...");
   const [error, setError] = useState("");
+
   const [isMuted, setIsMuted] = useState(false);
-  const [cameraOff, setCameraOff] = useState(false);
+  const [cameraOff, setCameraOff] = useState(mode === "audio");
+
   const [remoteConnected, setRemoteConnected] = useState(false);
+  const [remoteVideoAvailable, setRemoteVideoAvailable] = useState(false);
+
   const [localSpeaking, setLocalSpeaking] = useState(false);
   const [remoteSpeaking, setRemoteSpeaking] = useState(false);
 
-  // Keep latest callback
   useEffect(() => {
     onEndCallRef.current = onEndCall;
   }, [onEndCall]);
 
-  // Initial floating window position
+  // Floating window position
   useEffect(() => {
     const updatePosition = () => {
       const panel = floatingRef.current;
@@ -108,9 +112,7 @@ export default function VideoCall({
 
     window.addEventListener("resize", updatePosition);
 
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-    };
+    return () => window.removeEventListener("resize", updatePosition);
   }, []);
 
   // Drag window
@@ -143,12 +145,9 @@ export default function VideoCall({
     const maxX = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
     const maxY = Math.max(8, window.innerHeight - panel.offsetHeight - 8);
 
-    const newX = event.clientX - dragOffsetRef.current.x;
-    const newY = event.clientY - dragOffsetRef.current.y;
-
     setPosition({
-      x: Math.max(8, Math.min(newX, maxX)),
-      y: Math.max(8, Math.min(newY, maxY)),
+      x: Math.max(8, Math.min(event.clientX - dragOffsetRef.current.x, maxX)),
+      y: Math.max(8, Math.min(event.clientY - dragOffsetRef.current.y, maxY)),
     });
   };
 
@@ -160,7 +159,7 @@ export default function VideoCall({
     }
   };
 
-  // Send WebSocket signal
+  // Send signaling message
   const sendSignal = useCallback(
     (type: CallSignal["type"], data?: CallSignal["data"]) => {
       const client = stompRef.current;
@@ -181,7 +180,7 @@ export default function VideoCall({
     [sessionId, currentUserId, receiverId]
   );
 
-  // Stop speaking detection
+  // Speaking detection cleanup
   const stopSpeakingDetection = useCallback(() => {
     if (animationFrameRef.current !== null) {
       cancelAnimationFrame(animationFrameRef.current);
@@ -200,7 +199,7 @@ export default function VideoCall({
     setRemoteSpeaking(false);
   }, []);
 
-  // Detect who is speaking
+  // Speaking detection
   const startSpeakingDetection = useCallback(() => {
     stopSpeakingDetection();
 
@@ -295,11 +294,12 @@ export default function VideoCall({
     }
 
     setRemoteConnected(false);
+    setRemoteVideoAvailable(false);
     setRemoteSpeaking(false);
     setCallStatus("Reconnecting...");
   }, []);
 
-  // Add pending ICE candidates
+  // Flush ICE candidates
   const flushPendingIce = async (peer: RTCPeerConnection) => {
     if (!peer.remoteDescription) return;
 
@@ -347,6 +347,24 @@ export default function VideoCall({
 
       remoteStreamRef.current = stream;
 
+      if (event.track.kind === "video") {
+        setRemoteVideoAvailable(
+          !event.track.muted && event.track.readyState === "live"
+        );
+
+        event.track.onmute = () => {
+          setRemoteVideoAvailable(false);
+        };
+
+        event.track.onunmute = () => {
+          setRemoteVideoAvailable(true);
+        };
+
+        event.track.onended = () => {
+          setRemoteVideoAvailable(false);
+        };
+      }
+
       if (remoteVideoRef.current) {
         remoteVideoRef.current.srcObject = stream;
         void remoteVideoRef.current.play().catch(() => {});
@@ -387,6 +405,7 @@ export default function VideoCall({
 
         case "closed":
           setRemoteConnected(false);
+          setRemoteVideoAvailable(false);
           break;
       }
     };
@@ -419,7 +438,6 @@ export default function VideoCall({
       setCallStatus("Calling participant...");
     } catch (err) {
       offerStartedRef.current = false;
-
       console.error("Offer error:", err);
       setError("Unable to create video connection.");
     }
@@ -441,7 +459,6 @@ export default function VideoCall({
         switch (signal.type) {
           case "JOIN": {
             resetPeer();
-
             sendSignal("READY");
 
             if (currentUserId < receiverId) {
@@ -693,9 +710,7 @@ export default function VideoCall({
   const endCall = () => {
     if (endedRef.current) return;
 
-    // Send before marking the call ended.
     sendSignal("END_CALL");
-
     endedRef.current = true;
 
     onEndCallRef.current();
@@ -728,6 +743,9 @@ export default function VideoCall({
     setCameraOff(!track.enabled);
   };
 
+  const localAvatar = currentUserRole === "STUDENT" ? "👩‍🎓" : "👨‍🏫";
+  const remoteAvatar = receiverRole === "STUDENT" ? "👩‍🎓" : "👨‍🏫";
+
   return (
     <section
       ref={floatingRef}
@@ -737,7 +755,6 @@ export default function VideoCall({
         top: `${position.y}px`,
       }}
     >
-      {/* Draggable header */}
       <div
         className="video-room-header video-room-drag-handle"
         onPointerDown={handleDragStart}
@@ -747,7 +764,6 @@ export default function VideoCall({
       >
         <div>
           <h2>{mode === "video" ? "Video Mentoring Room" : "Audio Call"}</h2>
-
           <p>Session #{sessionId}</p>
         </div>
 
@@ -757,39 +773,36 @@ export default function VideoCall({
           </span>
 
           <span className="video-room-drag-hint" title="Drag to move">
-            <span>⠿</span>
+            ⠿
           </span>
         </div>
       </div>
 
       {error && <div className="video-room-error">{error}</div>}
 
-      {/* Both participants in one frame */}
       <div
         className={`video-room-grid ${mode === "audio" ? "audio-mode" : ""}`}
       >
         {/* Local participant */}
         <div className={`video-tile ${localSpeaking ? "speaking" : ""}`}>
-          {mode === "video" ? (
-            <>
-              <video
-                ref={localVideoRef}
-                autoPlay
-                muted
-                playsInline
-                className="video-tile-media"
-              />
-
-              {cameraOff && (
-                <div className="video-camera-off">Camera is off</div>
-              )}
-            </>
+          {mode === "video" && !cameraOff ? (
+            <video
+              ref={localVideoRef}
+              autoPlay
+              muted
+              playsInline
+              className="video-tile-media"
+            />
           ) : (
-            <div className="audio-avatar">You</div>
+            <div className="video-avatar-overlay">
+              <div className="video-avatar-circle">{localAvatar}</div>
+              <h3>{currentUserName}</h3>
+              <p>{mode === "audio" ? "Audio call" : "Camera is off"}</p>
+            </div>
           )}
 
           <span className="video-tile-name">
-            You
+            {currentUserName}
             {isMuted ? " · Muted" : ""}
             {localSpeaking ? " · Speaking" : ""}
           </span>
@@ -801,7 +814,7 @@ export default function VideoCall({
 
         {/* Remote participant */}
         <div className={`video-tile ${remoteSpeaking ? "speaking" : ""}`}>
-          {mode === "video" ? (
+          {mode === "video" && remoteVideoAvailable ? (
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -809,17 +822,21 @@ export default function VideoCall({
               className="video-tile-media"
             />
           ) : (
-            <div className="audio-avatar">Participant</div>
-          )}
-
-          {!remoteConnected && (
-            <div className="video-waiting">
-              {connecting ? "Reconnecting..." : "Waiting for participant..."}
+            <div className="video-avatar-overlay">
+              <div className="video-avatar-circle">{remoteAvatar}</div>
+              <h3>{receiverName}</h3>
+              <p>
+                {!remoteConnected
+                  ? "Waiting for participant..."
+                  : mode === "audio"
+                  ? "Audio call"
+                  : "Camera is off"}
+              </p>
             </div>
           )}
 
           <span className="video-tile-name">
-            Other participant
+            {receiverName}
             {remoteSpeaking ? " · Speaking" : ""}
           </span>
 
@@ -829,7 +846,6 @@ export default function VideoCall({
         </div>
       </div>
 
-      {/* Call controls */}
       <div className="video-room-controls">
         <button
           type="button"
