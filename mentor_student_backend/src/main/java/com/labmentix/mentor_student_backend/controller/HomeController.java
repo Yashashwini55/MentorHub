@@ -1,4 +1,3 @@
-
 package com.labmentix.mentor_student_backend.controller;
 
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +13,6 @@ public class HomeController {
 
     @GetMapping("/health")
     public String health() {
-        return "OK";
+        return "MentorHub Backend Health: OK";
     }
 }
