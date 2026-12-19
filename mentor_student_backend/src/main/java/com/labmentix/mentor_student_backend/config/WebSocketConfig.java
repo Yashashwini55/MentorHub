@@ -1,5 +1,4 @@
 
-
 package com.labmentix.mentor_student_backend.config;
 
 import org.springframework.context.annotation.Configuration;
@@ -18,7 +17,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             @NonNull MessageBrokerRegistry config) {
 
         config.enableSimpleBroker("/topic");
-
         config.setApplicationDestinationPrefixes("/app");
     }
 
@@ -27,7 +25,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             @NonNull StompEndpointRegistry registry) {
 
         registry.addEndpoint("/ws")
-                .setAllowedOrigins("http://localhost:3000")
+                .setAllowedOrigins(
+                    "http://localhost:3000",
+                    "https://mentor-hub-five-chi.vercel.app"
+                )
                 .withSockJS();
     }
 }
