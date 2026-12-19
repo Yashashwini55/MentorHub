@@ -189,6 +189,28 @@ export default function VideoCall({
     [sessionId, currentUserId, receiverId]
   );
 
+  // Attach remote stream whenever remote video element is created
+  const attachRemoteVideo = useCallback((element: HTMLVideoElement | null) => {
+    remoteVideoRef.current = element;
+
+    if (element && remoteStreamRef.current) {
+      element.srcObject = remoteStreamRef.current;
+
+      void element.play().catch((err) => {
+        console.log("Remote video playback:", err);
+      });
+    }
+  }, []);
+
+  // Send current camera state
+  const sendCameraStatus = useCallback(() => {
+    const track = localStreamRef.current?.getVideoTracks()[0];
+
+    sendSignal("CAMERA_STATUS", {
+      cameraEnabled: mode === "video" && !!track?.enabled,
+    });
+  }, [mode, sendSignal]);
+
   // Speaking detection cleanup
   const stopSpeakingDetection = useCallback(() => {
     if (animationFrameRef.current !== null) {
@@ -467,9 +489,27 @@ export default function VideoCall({
       try {
         switch (signal.type) {
           case "CAMERA_STATUS": {
-            if (typeof signal.data?.cameraEnabled === "boolean") {
-              setRemoteCameraOff(!signal.data.cameraEnabled);
+            const cameraEnabled = signal.data?.cameraEnabled;
+
+            if (typeof cameraEnabled === "boolean") {
+              setRemoteCameraOff(!cameraEnabled);
+
+              if (!cameraEnabled) {
+                setRemoteVideoAvailable(false);
+              } else {
+                const remoteTrack =
+                  remoteStreamRef.current?.getVideoTracks()[0];
+
+                if (
+                  remoteTrack &&
+                  remoteTrack.readyState === "live" &&
+                  !remoteTrack.muted
+                ) {
+                  setRemoteVideoAvailable(true);
+                }
+              }
             }
+
             break;
           }
 
@@ -478,12 +518,8 @@ export default function VideoCall({
 
             sendSignal("READY");
 
-            // Send current camera state to the participant joining.
-            sendSignal("CAMERA_STATUS", {
-              cameraEnabled:
-                mode === "video" &&
-                !!localStreamRef.current?.getVideoTracks()[0]?.enabled,
-            });
+            // Tell the joining participant our current camera state.
+            sendCameraStatus();
 
             if (currentUserId < receiverId) {
               await startOffer();
@@ -492,11 +528,16 @@ export default function VideoCall({
             break;
           }
 
-          case "READY":
+          case "READY": {
+            // Send camera status again after the other participant subscribes.
+            sendCameraStatus();
+
             if (currentUserId < receiverId) {
               await startOffer();
             }
+
             break;
+          }
 
           case "OFFER": {
             if (!signal.data?.sdp) return;
@@ -567,11 +608,12 @@ export default function VideoCall({
             break;
           }
 
-          case "END_CALL":
+          case "END_CALL": {
             endedRef.current = true;
             setCallStatus("The other participant ended the call.");
             onEndCallRef.current();
             break;
+          }
         }
       } catch (err) {
         console.error("Signal handling error:", err);
@@ -582,9 +624,9 @@ export default function VideoCall({
       sessionId,
       currentUserId,
       receiverId,
-      mode,
       resetPeer,
       sendSignal,
+      sendCameraStatus,
       startOffer,
       createPeer,
     ]
@@ -650,12 +692,11 @@ export default function VideoCall({
               }
             });
 
+            // Announce that this participant has joined.
             sendSignal("JOIN");
 
-            // Publish initial camera state.
-            sendSignal("CAMERA_STATUS", {
-              cameraEnabled: mode === "video",
-            });
+            // Send initial camera status.
+            sendCameraStatus();
           },
 
           onDisconnect: () => {
@@ -733,6 +774,7 @@ export default function VideoCall({
     mode,
     handleSignal,
     sendSignal,
+    sendCameraStatus,
     stopSpeakingDetection,
   ]);
 
@@ -854,7 +896,7 @@ export default function VideoCall({
         <div className={`video-tile ${remoteSpeaking ? "speaking" : ""}`}>
           {mode === "video" && !remoteCameraOff && remoteVideoAvailable ? (
             <video
-              ref={remoteVideoRef}
+              ref={attachRemoteVideo}
               autoPlay
               playsInline
               className="video-tile-media"
