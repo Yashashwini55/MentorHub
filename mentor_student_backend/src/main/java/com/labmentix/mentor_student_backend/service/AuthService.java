@@ -1,4 +1,5 @@
 
+
 package com.labmentix.mentor_student_backend.service;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -51,10 +52,7 @@ public class AuthService {
 
         user.setName(name);
         user.setEmail(email);
-
-        // Encrypt password before saving
         user.setPassword(passwordEncoder.encode(password));
-
         user.setRole(role);
 
         return userRepository.save(user);
@@ -82,5 +80,27 @@ public class AuthService {
         return userRepository.findByEmail(email)
                 .orElseThrow(() ->
                         new RuntimeException("User not found"));
+    }
+
+    // Update profile image for Student or Mentor
+    public User updateProfileImage(
+            String email,
+            String imageUrl) {
+
+        User user = getUserByEmail(email);
+
+        user.setProfileImage(imageUrl);
+
+        return userRepository.save(user);
+    }
+
+    // Remove profile image
+    public User removeProfileImage(String email) {
+
+        User user = getUserByEmail(email);
+
+        user.setProfileImage(null);
+
+        return userRepository.save(user);
     }
 }

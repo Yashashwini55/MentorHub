@@ -6,7 +6,11 @@ package com.labmentix.mentor_student_backend.controller;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import com.labmentix.mentor_student_backend.entity.User;
 import com.labmentix.mentor_student_backend.service.AuthService;
@@ -51,6 +55,7 @@ public class AuthController {
                         user.getName(),
                         user.getEmail(),
                         user.getRole().name(),
+                        user.getProfileImage(),
                         null,
                         "User details fetched successfully"
                 )
@@ -75,6 +80,7 @@ public class AuthController {
                             user.getName(),
                             user.getEmail(),
                             user.getRole().name(),
+                            user.getProfileImage(),
                             null,
                             "Student registration successful"
                     ));
@@ -103,6 +109,7 @@ public class AuthController {
                             user.getName(),
                             user.getEmail(),
                             user.getRole().name(),
+                            user.getProfileImage(),
                             null,
                             "Mentor registration successful"
                     ));
@@ -132,6 +139,7 @@ public class AuthController {
                             user.getName(),
                             user.getEmail(),
                             user.getRole().name(),
+                            user.getProfileImage(),
                             token,
                             "Login successful"
                     )
@@ -164,6 +172,7 @@ public class AuthController {
             String name,
             String email,
             String role,
+            String profileImage,
             String token,
             String message
     ) {}
