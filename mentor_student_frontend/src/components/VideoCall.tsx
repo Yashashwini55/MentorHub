@@ -79,6 +79,9 @@ export default function VideoCall({
   const draggingRef = useRef(false);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
 
+  // Keep the latest remote camera state available inside WebRTC callbacks.
+  const remoteCameraOffRef = useRef(mode === "audio");
+
   const [position, setPosition] = useState({ x: 24, y: 90 });
 
   const [connecting, setConnecting] = useState(true);
@@ -98,6 +101,10 @@ export default function VideoCall({
   useEffect(() => {
     onEndCallRef.current = onEndCall;
   }, [onEndCall]);
+
+  useEffect(() => {
+    remoteCameraOffRef.current = remoteCameraOff;
+  }, [remoteCameraOff]);
 
   // Floating window position
   useEffect(() => {
@@ -173,17 +180,24 @@ export default function VideoCall({
     (type: CallSignal["type"], data?: CallSignal["data"]) => {
       const client = stompRef.current;
 
-      if (!client?.connected || endedRef.current) return;
+      if (!client?.connected || endedRef.current) {
+        console.warn("Signal not sent: WebSocket is not connected.", type);
+        return;
+      }
+
+      const signal: CallSignal = {
+        sessionId,
+        senderId: currentUserId,
+        receiverId,
+        type,
+        data,
+      };
+
+      console.log("Sending call signal:", signal);
 
       client.publish({
         destination: "/app/call.signal",
-        body: JSON.stringify({
-          sessionId,
-          senderId: currentUserId,
-          receiverId,
-          type,
-          data,
-        }),
+        body: JSON.stringify(signal),
       });
     },
     [sessionId, currentUserId, receiverId]
@@ -206,10 +220,19 @@ export default function VideoCall({
   const sendCameraStatus = useCallback(() => {
     const track = localStreamRef.current?.getVideoTracks()[0];
 
-    sendSignal("CAMERA_STATUS", {
-      cameraEnabled: mode === "video" && !!track?.enabled,
+    const cameraEnabled = mode === "video" && !!track && track.enabled;
+
+    console.log("Sending camera status:", {
+      sessionId,
+      senderId: currentUserId,
+      receiverId,
+      cameraEnabled,
     });
-  }, [mode, sendSignal]);
+
+    sendSignal("CAMERA_STATUS", {
+      cameraEnabled,
+    });
+  }, [mode, sendSignal, sessionId, currentUserId, receiverId]);
 
   // Speaking detection cleanup
   const stopSpeakingDetection = useCallback(() => {
@@ -379,19 +402,29 @@ export default function VideoCall({
       remoteStreamRef.current = stream;
 
       if (event.track.kind === "video") {
+        const videoTrack = event.track;
+
         setRemoteVideoAvailable(
-          !event.track.muted && event.track.readyState === "live"
+          !remoteCameraOffRef.current &&
+            videoTrack.readyState === "live" &&
+            !videoTrack.muted
         );
 
-        event.track.onmute = () => {
+        videoTrack.onmute = () => {
+          console.log("Remote video track muted.");
           setRemoteVideoAvailable(false);
         };
 
-        event.track.onunmute = () => {
-          setRemoteVideoAvailable(true);
+        videoTrack.onunmute = () => {
+          console.log("Remote video track unmuted.");
+
+          if (!remoteCameraOffRef.current) {
+            setRemoteVideoAvailable(true);
+          }
         };
 
-        event.track.onended = () => {
+        videoTrack.onended = () => {
+          console.log("Remote video track ended.");
           setRemoteVideoAvailable(false);
         };
       }
@@ -477,12 +510,17 @@ export default function VideoCall({
   // Handle incoming signals
   const handleSignal = useCallback(
     async (signal: CallSignal) => {
+      console.log("Incoming call signal:", signal);
+
       if (
         signal.sessionId !== sessionId ||
         signal.senderId === currentUserId ||
         signal.receiverId !== currentUserId ||
         endedRef.current
       ) {
+        console.warn(
+          "Ignoring call signal because it does not match this call."
+        );
         return;
       }
 
@@ -491,22 +529,41 @@ export default function VideoCall({
           case "CAMERA_STATUS": {
             const cameraEnabled = signal.data?.cameraEnabled;
 
-            if (typeof cameraEnabled === "boolean") {
-              setRemoteCameraOff(!cameraEnabled);
+            console.log("Received remote camera status:", {
+              senderId: signal.senderId,
+              receiverId: signal.receiverId,
+              cameraEnabled,
+            });
 
-              if (!cameraEnabled) {
+            if (typeof cameraEnabled === "boolean") {
+              const cameraIsOff = !cameraEnabled;
+
+              // Update ref immediately so WebRTC callbacks use the latest state.
+              remoteCameraOffRef.current = cameraIsOff;
+
+              setRemoteCameraOff(cameraIsOff);
+
+              if (cameraIsOff) {
+                // Camera disabled: show the participant's avatar.
                 setRemoteVideoAvailable(false);
               } else {
+                // Camera enabled: restore video if the remote track exists.
                 const remoteTrack =
                   remoteStreamRef.current?.getVideoTracks()[0];
 
-                if (
-                  remoteTrack &&
+                const videoIsReady =
+                  !!remoteTrack &&
                   remoteTrack.readyState === "live" &&
-                  !remoteTrack.muted
-                ) {
-                  setRemoteVideoAvailable(true);
-                }
+                  !remoteTrack.muted;
+
+                setRemoteVideoAvailable(videoIsReady);
+
+                console.log("Remote camera enabled. Video track:", {
+                  exists: !!remoteTrack,
+                  readyState: remoteTrack?.readyState,
+                  muted: remoteTrack?.muted,
+                  videoIsReady,
+                });
               }
             }
 
@@ -514,11 +571,19 @@ export default function VideoCall({
           }
 
           case "JOIN": {
-            resetPeer();
+            console.log("Other participant joined.");
+
+            // Avoid resetting an already-established peer connection.
+            if (
+              peerRef.current &&
+              peerRef.current.connectionState !== "connected"
+            ) {
+              resetPeer();
+            }
 
             sendSignal("READY");
 
-            // Tell the joining participant our current camera state.
+            // Send our current camera state after the other participant joins.
             sendCameraStatus();
 
             if (currentUserId < receiverId) {
@@ -529,7 +594,9 @@ export default function VideoCall({
           }
 
           case "READY": {
-            // Send camera status again after the other participant subscribes.
+            console.log("Other participant is ready.");
+
+            // Re-send our current camera status.
             sendCameraStatus();
 
             if (currentUserId < receiverId) {
@@ -661,9 +728,11 @@ export default function VideoCall({
 
         localStreamRef.current = stream;
 
-        if (localVideoRef.current) {
-          localVideoRef.current.srcObject = stream;
-          await localVideoRef.current.play().catch(() => {});
+        const localVideo = localVideoRef.current;
+
+        if (localVideo) {
+          localVideo.srcObject = stream;
+          await localVideo.play().catch(() => {});
         }
 
         const client = new Client({
@@ -678,9 +747,12 @@ export default function VideoCall({
           onConnect: () => {
             if (disposed) return;
 
-            setConnecting(false);
-            setCallStatus("Reconnecting to participant...");
+            console.log("Call WebSocket connected.");
 
+            setConnecting(false);
+            setCallStatus("Waiting for participant...");
+
+            // Subscribe before sending JOIN and camera status.
             client.subscribe(`/topic/session/${sessionId}/call`, (frame) => {
               if (disposed) return;
 
@@ -701,6 +773,8 @@ export default function VideoCall({
 
           onDisconnect: () => {
             if (!disposed) {
+              console.log("Call WebSocket disconnected.");
+
               setConnecting(true);
               setCallStatus("Signalling disconnected. Reconnecting...");
             }
@@ -809,13 +883,23 @@ export default function VideoCall({
   const toggleCamera = () => {
     const track = localStreamRef.current?.getVideoTracks()[0];
 
-    if (!track) return;
+    if (!track) {
+      console.error("Camera video track not found.");
+      return;
+    }
 
     const newCameraState = !track.enabled;
 
     track.enabled = newCameraState;
 
     setCameraOff(!newCameraState);
+
+    console.log("Camera toggled:", {
+      sessionId,
+      currentUserId,
+      receiverId,
+      cameraEnabled: newCameraState,
+    });
 
     sendSignal("CAMERA_STATUS", {
       cameraEnabled: newCameraState,
