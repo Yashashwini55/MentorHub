@@ -15,6 +15,7 @@ MentorHUB is a web-based mentorship platform that connects students with mentors
 - Next.js
 - React
 - TypeScript
+- Monaco Editor
 
 ### Backend
 - Java
@@ -58,9 +59,9 @@ Configure PostgreSQL and the required environment variables, then run the Spring
 
 ## Deployment
 
-- **Frontend:** Vercel – Deployment pending
-- **Backend:** Render – Deployment pending
-- **Database:** PostgreSQL
+- **Frontend (Vercel):**[MentorHub Frontend](https://mentor-hub-five-chi.vercel.app/)
+- **Backend (Render):** [MentorHub Backend](https://mentorhub-3.onrender.com/)
+- **Database:** PostgreSQL (Hosted on Render)
 
 ## Project Submission
 This repository contains the frontend and backend source code for the MentorHUB project.
