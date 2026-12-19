@@ -7,3 +7,4 @@ target/
 application.properties
 *.log
 .vscode/
+!mentor_student_backend/src/main/resources/application.properties
