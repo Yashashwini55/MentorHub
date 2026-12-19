@@ -27,10 +27,18 @@ interface CallSignal {
   sessionId: number;
   senderId: number;
   receiverId: number;
-  type: "JOIN" | "READY" | "OFFER" | "ANSWER" | "ICE_CANDIDATE" | "END_CALL";
+  type:
+    | "JOIN"
+    | "READY"
+    | "OFFER"
+    | "ANSWER"
+    | "ICE_CANDIDATE"
+    | "END_CALL"
+    | "CAMERA_STATUS";
   data?: {
     sdp?: RTCSessionDescriptionInit;
     candidate?: RTCIceCandidateInit;
+    cameraEnabled?: boolean;
   };
 }
 
@@ -82,6 +90,7 @@ export default function VideoCall({
 
   const [remoteConnected, setRemoteConnected] = useState(false);
   const [remoteVideoAvailable, setRemoteVideoAvailable] = useState(false);
+  const [remoteCameraOff, setRemoteCameraOff] = useState(mode === "audio");
 
   const [localSpeaking, setLocalSpeaking] = useState(false);
   const [remoteSpeaking, setRemoteSpeaking] = useState(false);
@@ -457,9 +466,24 @@ export default function VideoCall({
 
       try {
         switch (signal.type) {
+          case "CAMERA_STATUS": {
+            if (typeof signal.data?.cameraEnabled === "boolean") {
+              setRemoteCameraOff(!signal.data.cameraEnabled);
+            }
+            break;
+          }
+
           case "JOIN": {
             resetPeer();
+
             sendSignal("READY");
+
+            // Send current camera state to the participant joining.
+            sendSignal("CAMERA_STATUS", {
+              cameraEnabled:
+                mode === "video" &&
+                !!localStreamRef.current?.getVideoTracks()[0]?.enabled,
+            });
 
             if (currentUserId < receiverId) {
               await startOffer();
@@ -558,6 +582,7 @@ export default function VideoCall({
       sessionId,
       currentUserId,
       receiverId,
+      mode,
       resetPeer,
       sendSignal,
       startOffer,
@@ -626,6 +651,11 @@ export default function VideoCall({
             });
 
             sendSignal("JOIN");
+
+            // Publish initial camera state.
+            sendSignal("CAMERA_STATUS", {
+              cameraEnabled: mode === "video",
+            });
           },
 
           onDisconnect: () => {
@@ -739,11 +769,19 @@ export default function VideoCall({
 
     if (!track) return;
 
-    track.enabled = !track.enabled;
-    setCameraOff(!track.enabled);
+    const newCameraState = !track.enabled;
+
+    track.enabled = newCameraState;
+
+    setCameraOff(!newCameraState);
+
+    sendSignal("CAMERA_STATUS", {
+      cameraEnabled: newCameraState,
+    });
   };
 
   const localAvatar = currentUserRole === "STUDENT" ? "👩‍🎓" : "👨‍🏫";
+
   const remoteAvatar = receiverRole === "STUDENT" ? "👩‍🎓" : "👨‍🏫";
 
   return (
@@ -814,7 +852,7 @@ export default function VideoCall({
 
         {/* Remote participant */}
         <div className={`video-tile ${remoteSpeaking ? "speaking" : ""}`}>
-          {mode === "video" && remoteVideoAvailable ? (
+          {mode === "video" && !remoteCameraOff && remoteVideoAvailable ? (
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -830,7 +868,9 @@ export default function VideoCall({
                   ? "Waiting for participant..."
                   : mode === "audio"
                   ? "Audio call"
-                  : "Camera is off"}
+                  : remoteCameraOff
+                  ? "Camera is off"
+                  : "Connecting video..."}
               </p>
             </div>
           )}
