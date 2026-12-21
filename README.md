@@ -75,3 +75,4 @@ Complete documentation of the MentorHub project:
 - [View Project Documentation](documentation/README.md)
 - [Project Report (PDF)](documentation/MentorHub_Project_Report.pdf)
 - [Project Report (Word)](documentation/MentorHub_Project_Report.docx)
+- [Project demo video](https://drive.google.com/file/d/1zKOKnh8PMqkNj3sG2-qyMYdVdqqDN4Ap/view?usp=sharing)
