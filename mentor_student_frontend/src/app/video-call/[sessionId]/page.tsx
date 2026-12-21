@@ -34,6 +34,8 @@ export default function MentorVideoCallPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+
     const loadSession = async () => {
       try {
         const token = localStorage.getItem("token");
@@ -51,13 +53,11 @@ export default function MentorVideoCallPage() {
           return;
         }
 
-        const userId = user.id ?? user.userId;
+        const userId = Number(user.id ?? user.userId);
 
-        if (!userId || !Number.isFinite(sessionId)) {
+        if (!userId || !Number.isFinite(sessionId) || sessionId <= 0) {
           throw new Error("Invalid user or session information.");
         }
-
-        setCurrentUser(user);
 
         const response = await authFetch(`/api/sessions/${sessionId}`);
 
@@ -75,17 +75,28 @@ export default function MentorVideoCallPage() {
           throw new Error("Only accepted sessions can join video calls.");
         }
 
-        setSession(data);
+        if (!cancelled) {
+          setCurrentUser(user);
+          setSession(data);
+        }
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Unable to open video session."
-        );
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Unable to open video session."
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     loadSession();
+
+    return () => {
+      cancelled = true;
+    };
   }, [sessionId, router]);
 
   if (loading) {
@@ -105,7 +116,7 @@ export default function MentorVideoCallPage() {
     );
   }
 
-  const userId = currentUser.id ?? currentUser.userId;
+  const userId = Number(currentUser.id ?? currentUser.userId);
 
   if (!userId) return null;
 
@@ -120,6 +131,10 @@ export default function MentorVideoCallPage() {
         currentUserId={userId}
         receiverId={session.studentId}
         mode="video"
+        currentUserName={session.mentorName}
+        currentUserRole="MENTOR"
+        receiverName={session.studentName}
+        receiverRole="STUDENT"
         onEndCall={() => router.push("/Mentor/dashboard")}
       />
     </div>

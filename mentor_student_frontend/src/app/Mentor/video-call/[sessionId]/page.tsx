@@ -116,6 +116,10 @@ export default function MentorVideoCallPage() {
       currentUserId={currentUserId}
       receiverId={session.studentId}
       mode="video"
+      currentUserName={session.mentorName}
+      currentUserRole="MENTOR"
+      receiverName={session.studentName}
+      receiverRole="STUDENT"
       onEndCall={() => window.close()}
     />
   );
