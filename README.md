@@ -65,3 +65,13 @@ Configure PostgreSQL and the required environment variables, then run the Spring
 
 ## Project Submission
 This repository contains the frontend and backend source code for the MentorHUB project.
+
+---
+
+## 📚 Project Documentation
+
+Complete documentation of the MentorHub project:
+
+- [View Project Documentation](documentation/README.md)
+- [Project Report (PDF)](documentation/MentorHub_Project_Report.pdf)
+- [Project Report (Word)](documentation/MentorHub_Project_Report.docx)
