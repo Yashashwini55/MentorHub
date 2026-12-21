@@ -113,6 +113,10 @@ export default function StudentVideoCallPage() {
       currentUserId={currentUser.id!}
       receiverId={session.mentorId}
       mode="video"
+      currentUserName={session.studentName}
+      currentUserRole="STUDENT"
+      receiverName={session.mentorName}
+      receiverRole="MENTOR"
       onEndCall={() => router.push("/Student/sessions")}
     />
   );
